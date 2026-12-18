@@ -1,0 +1,22 @@
+{
+	"id": "octavio",
+	"name": "Octavio",
+	"pluginVersion": "1.0",
+	"description": {
+		"fr_FR": "Pilotez votre Octavio Bridge et votre Octavio StreamG2 sur le réseau local : marche, volume, entrée, presets, lecture et réglages sonores, avec retour d'état.",
+		"en_US": "Control your Octavio Bridge and Octavio StreamG2 over the local network: power, volume, input, presets, playback and sound settings, with live feedback."
+	},
+	"licence": "GPL",
+	"author": "Octavio",
+	"require": "4.4",
+	"category": "multimedia",
+	"hasDependency": false,
+	"hasOwnDeamon": true,
+	"maxDependancyInstallTime": 0,
+	"changelog_beta": "https://octavio-tech-official.github.io/octavio-jeedom/#language#/changelog",
+	"documentation_beta": "https://octavio-tech-official.github.io/octavio-jeedom/#language#/",
+	"changelog": "https://octavio-tech-official.github.io/octavio-jeedom/#language#/changelog",
+	"documentation": "https://octavio-tech-official.github.io/octavio-jeedom/#language#/",
+	"language": ["fr_FR", "en_US"],
+	"compatibility": ["smart", "luna", "atlas", "rpi", "docker", "diy"]
+}
