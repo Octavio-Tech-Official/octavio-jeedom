@@ -1,7 +1,7 @@
 {
 	"id": "octavio",
 	"name": "Octavio",
-	"pluginVersion": "1.0",
+	"pluginVersion": "1.1",
 	"description": {
 		"fr_FR": "Pilotez votre Octavio Bridge et votre Octavio StreamG2 sur le réseau local : marche, volume, entrée, presets, lecture et réglages sonores, avec retour d'état.",
 		"en_US": "Control your Octavio Bridge and Octavio StreamG2 over the local network: power, volume, input, presets, playback and sound settings, with live feedback."

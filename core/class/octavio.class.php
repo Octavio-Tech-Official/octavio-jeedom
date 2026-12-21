@@ -79,10 +79,10 @@ class octavio extends eqLogic {
 	// --- Device API -------------------------------------------------------------
 
 	public function apiUrl($path) {
-		$url = 'http://' . $this->getConfiguration('ip') . ':' . self::PORT . '/v1' . $path;
+		$url = 'http://' . $this->getConfiguration('ip') . ':' . self::PORT . '/v1' . $path . (strpos($path, '?') === false ? '?' : '&') . 'client=jeedom';
 		$token = $this->getConfiguration('token');
 		if ($token != '') {
-			$url .= (strpos($url, '?') === false ? '?' : '&') . 'token=' . urlencode($token);
+			$url .= '&token=' . urlencode($token);
 		}
 		return $url;
 	}
