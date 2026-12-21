@@ -19,5 +19,9 @@ Pilotage local de l'Octavio Bridge et de l'Octavio StreamG2, sans cloud.
 - Bridge : entrée, preset (avec les noms donnés dans l'app Octavio), mode
   nuit, loudness, mode spatial.
 
+L'info Entrée affiche le nom de l'entrée (Optique, RCA 1, RCA 2, USB-C,
+Streaming). L'info Preset affiche le nom du preset, ou « Réglages modifiés »
+quand aucun preset enregistré n'est actif ; les noms sont relus chaque minute.
+
 En veille, le produit refuse le volume, le muet et les réglages sonores ; le
 choix d'une entrée ou d'un preset l'allume.

@@ -39,6 +39,17 @@ class octavio extends eqLogic {
 		return $cmds;
 	}
 
+	/** API input id => displayed name. */
+	private static function sourceNames() {
+		return array(
+			'spdif' => __('Optique', __FILE__),
+			'aux1' => 'RCA 1',
+			'aux2' => 'RCA 2',
+			'usbc' => 'USB-C',
+			'stream' => __('Streaming', __FILE__),
+		);
+	}
+
 	/** [logicalId, name, subType, generic type, linked info, key, value] */
 	private static function actionCommands($bridge) {
 		$cmds = array(
@@ -164,7 +175,7 @@ class octavio extends eqLogic {
 				$cmd->setConfiguration('maxValue', 100);
 			}
 			if ($logicalId == 'source_set') {
-				$cmd->setConfiguration('listValue', 'spdif|' . __('Optique', __FILE__) . ';aux1|RCA 1;aux2|RCA 2;usbc|USB-C');
+				$cmd->setConfiguration('listValue', $this->sourceList());
 			}
 			if ($logicalId == 'preset_set') {
 				$cmd->setConfiguration('listValue', $this->presetList());
@@ -187,19 +198,57 @@ class octavio extends eqLogic {
 		}
 	}
 
-	/** "1|Cinema;2|Music;3|TV", with the names set in the Octavio app. */
-	public function presetList() {
+	/** Preset id => name set in the Octavio app ("Preset N" when empty), unique. */
+	public function presetNames() {
 		$names = array('1' => 'Preset 1', '2' => 'Preset 2', '3' => 'Preset 3');
 		foreach ((array) $this->getConfiguration('presets', array()) as $p) {
-			if (isset($p['id'], $p['name']) && isset($names[$p['id']]) && $p['name'] != '') {
-				$names[$p['id']] = str_replace(array('|', ';'), ' ', $p['name']);
+			if (isset($p['id'], $p['name']) && isset($names[$p['id']]) && trim($p['name']) != '') {
+				$names[$p['id']] = trim(str_replace(array('|', ';'), ' ', $p['name']));
 			}
 		}
-		$list = array();
+		$seen = array();
 		foreach ($names as $id => $name) {
-			$list[] = $id . '|' . $name;
+			if (isset($seen[$name])) {
+				$names[$id] = $name . ' (' . $id . ')';
+			}
+			$seen[$names[$id]] = true;
+		}
+		return $names;
+	}
+
+	/**
+	 * Select lists use the displayed names as values: the dashboard selects the
+	 * option equal to the linked info, which holds the name. execute() turns
+	 * them back into API ids.
+	 */
+	public function sourceList() {
+		$names = self::sourceNames();
+		unset($names['stream']); // read-only
+		return self::selectList($names);
+	}
+
+	public function presetList() {
+		return self::selectList($this->presetNames());
+	}
+
+	private static function selectList($names) {
+		$list = array();
+		foreach ($names as $name) {
+			$list[] = $name . '|' . $name;
 		}
 		return implode(';', $list);
+	}
+
+	/** API value for a select: a displayed name or the API id itself. */
+	public function apiValue($key, $value) {
+		if ($key == 'source') {
+			$id = array_search($value, self::sourceNames(), true);
+		} elseif ($key == 'preset') {
+			$id = array_search($value, $this->presetNames(), true);
+		} else {
+			$id = false;
+		}
+		return $id === false ? $value : (string) $id;
 	}
 
 	// --- State --------------------------------------------------------------------
@@ -230,6 +279,26 @@ class octavio extends eqLogic {
 				case 'spatial':
 					$value = $value == 'on' ? 1 : 0;
 					break;
+				case 'source':
+					$names = self::sourceNames();
+					$value = isset($names[$value]) ? $names[$value] : $value;
+					break;
+				case 'preset':
+					$names = $this->presetNames();
+					if ($value == 'custom') {
+						$value = __('Réglages modifiés', __FILE__);
+					} elseif (isset($names[$value])) {
+						$value = $names[$value];
+					}
+					break;
+				case 'playback':
+					$names = array('playing' => __('Lecture', __FILE__), 'paused' => __('Pause', __FILE__), 'stopped' => __('Arrêt', __FILE__));
+					$value = isset($names[$value]) ? $names[$value] : $value;
+					break;
+				case 'health':
+					$names = array('ok' => 'OK', 'fault' => __('Défaut', __FILE__));
+					$value = isset($names[$value]) ? $names[$value] : $value;
+					break;
 			}
 			$this->checkAndUpdateCmd($key, $value);
 		}
@@ -243,18 +312,29 @@ class octavio extends eqLogic {
 		}
 	}
 
-	/** Preset names can change in the app: re-read them hourly. */
-	public static function cronHourly() {
+	/** Preset names can change in the app: re-read them every minute. */
+	public static function cron() {
 		foreach (eqLogic::byType(__CLASS__, true) as $eq) {
-			$before = json_encode($eq->getConfiguration('presets'));
+			if ($eq->getConfiguration('model', 'bridge') != 'bridge' || $eq->getStatus('octavioOnline', 1) == 0) {
+				continue;
+			}
 			try {
 				$info = $eq->apiGet('/info');
 			} catch (Exception $e) {
 				continue;
 			}
-			if (json_encode(isset($info['presets']) ? $info['presets'] : array()) != $before) {
-				$eq->save(); // preSave stores the names, postSave updates the list
+			$presets = isset($info['presets']) ? $info['presets'] : array();
+			if (json_encode($presets) == json_encode($eq->getConfiguration('presets', array()))) {
+				continue;
 			}
+			$eq->setConfiguration('presets', $presets);
+			$eq->save(true);
+			$cmd = $eq->getCmd('action', 'preset_set');
+			if (is_object($cmd)) {
+				$cmd->setConfiguration('listValue', $eq->presetList());
+				$cmd->save();
+			}
+			// the "Preset" info takes the new name at the next state read
 		}
 	}
 
@@ -307,7 +387,7 @@ class octavioCmd extends cmd {
 		if ($value == '#slider#') {
 			$value = (string) round($_options['slider']);
 		} elseif ($value == '#select#') {
-			$value = $_options['select'];
+			$value = $eq->apiValue($key, $_options['select']);
 		}
 		if ($key == '' || $value === '' || $value === null) {
 			return;
