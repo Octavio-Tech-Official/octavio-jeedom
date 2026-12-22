@@ -6,8 +6,11 @@ chaque seconde par la tâche de fond du plugin, présentée comme son démon.
 
 - Les deux produits : marche/veille, volume (réglage, +, -), muet, lecture,
   pause, suivant, précédent, titre, artiste, album, état du produit.
+- Les deux produits, réglages : volume maximum, volume au démarrage.
 - Bridge : entrée, preset (avec les noms donnés dans l'app Octavio), mode
-  nuit, loudness, mode spatial.
+  nuit, loudness, mode spatial, calibration acoustique, format de l'entrée
+  optique, preset au démarrage et par entrée ; algorithme spatial ajouté dès
+  que le produit propose THX.
 - Types génériques Jeedom (MEDIA_*, VOLUME, SET_VOLUME) pour les applications
   mobiles et les assistants.
 

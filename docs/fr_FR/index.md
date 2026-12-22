@@ -16,8 +16,15 @@ Pilotage local de l'Octavio Bridge et de l'Octavio StreamG2, sans cloud.
 
 - Les deux produits : marche/veille, volume (réglage, +, -), muet, lecture,
   pause, suivant, précédent, titre, artiste, album, état du produit.
+- Les deux produits, réglages : volume maximum, volume au démarrage
+  (« Conserver le volume précédent » ou volume fixe).
 - Bridge : entrée, preset (avec les noms donnés dans l'app Octavio), mode
-  nuit, loudness, mode spatial.
+  nuit, loudness, mode spatial, calibration acoustique, format de l'entrée
+  optique, preset au démarrage et preset par entrée (un preset ne peut être
+  lié qu'à une seule entrée).
+- Bridge avec THX : algorithme spatial (StereoToSpatial by IRCAM ou THX
+  Spatial Audio). Les commandes apparaissent d'elles-mêmes dès que THX est
+  activé sur le produit.
 
 L'info Entrée affiche le nom de l'entrée (Optique, RCA 1, RCA 2, USB-C,
 Streaming). L'info Preset affiche le nom du preset, ou « Réglages modifiés »

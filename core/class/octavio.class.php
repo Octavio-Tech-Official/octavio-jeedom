@@ -36,7 +36,39 @@ class octavio extends eqLogic {
 			$cmds[] = array('loudness', __('Loudness', __FILE__), 'binary', '', '');
 			$cmds[] = array('spatial', __('Mode spatial', __FILE__), 'binary', '', '');
 		}
+		$cmds[] = array('max_volume', __('Volume maximum', __FILE__), 'numeric', '', '');
+		$cmds[] = array('power_on_volume_last', __('Conserver le volume précédent', __FILE__), 'binary', '', '');
+		$cmds[] = array('power_on_volume', __('Volume au démarrage', __FILE__), 'numeric', '', '');
+		if ($bridge) {
+			$cmds[] = array('room_eq', __('Calibration acoustique', __FILE__), 'binary', '', '');
+			$cmds[] = array('input_format', __('Format de l\'entrée optique', __FILE__), 'string', '', '');
+			foreach (self::presetSettingNames() as $key => $names) {
+				$cmds[] = array($key, $names[0], 'string', '', '');
+			}
+		}
 		return $cmds;
+	}
+
+	/** Preset settings: key => [info name, action name]. */
+	private static function presetSettingNames() {
+		return array(
+			'boot_preset' => array(__('Preset au démarrage', __FILE__), __('Choisir le preset au démarrage', __FILE__)),
+			'auto_preset_spdif' => array(__('Preset pour Optique', __FILE__), __('Choisir le preset pour Optique', __FILE__)),
+			'auto_preset_aux1' => array(__('Preset pour RCA 1', __FILE__), __('Choisir le preset pour RCA 1', __FILE__)),
+			'auto_preset_aux2' => array(__('Preset pour RCA 2', __FILE__), __('Choisir le preset pour RCA 2', __FILE__)),
+			'auto_preset_usbc' => array(__('Preset pour USB-C', __FILE__), __('Choisir le preset pour USB-C', __FILE__)),
+			'auto_preset_stream' => array(__('Preset pour Streaming', __FILE__), __('Choisir le preset pour Streaming', __FILE__)),
+		);
+	}
+
+	/** Spatial algorithm id => displayed name. */
+	private static function algorithmNames() {
+		return array('ircam' => 'StereoToSpatial by IRCAM', 'thx' => 'THX Spatial Audio');
+	}
+
+	/** API key read by an info command. */
+	private static function apiKey($logicalId) {
+		return $logicalId == 'power_on_volume_last' ? 'power_on_volume' : $logicalId;
 	}
 
 	/** API input id => displayed name. */
@@ -71,6 +103,20 @@ class octavio extends eqLogic {
 			foreach (array('night' => __('Mode nuit', __FILE__), 'loudness' => __('Loudness', __FILE__), 'spatial' => __('Mode spatial', __FILE__)) as $key => $name) {
 				$cmds[] = array($key . '_on', $name . ' ' . __('activé', __FILE__), 'other', '', $key, $key, 'on');
 				$cmds[] = array($key . '_off', $name . ' ' . __('désactivé', __FILE__), 'other', '', $key, $key, 'off');
+			}
+		}
+		$cmds[] = array('max_volume_set', __('Régler le volume maximum', __FILE__), 'slider', '', 'max_volume', 'max_volume', '#slider#');
+		$cmds[] = array('power_on_volume_set', __('Régler le volume au démarrage', __FILE__), 'slider', '', 'power_on_volume', 'power_on_volume', '#slider#');
+		$name = __('Conserver le volume précédent', __FILE__);
+		$cmds[] = array('power_on_volume_last_on', $name . ' ' . __('activé', __FILE__), 'other', '', 'power_on_volume_last', 'power_on_volume', 'last');
+		// as in the Octavio app: the current volume becomes the power-on volume
+		$cmds[] = array('power_on_volume_last_off', $name . ' ' . __('désactivé', __FILE__), 'other', '', 'power_on_volume_last', 'power_on_volume', '#volume#');
+		if ($bridge) {
+			$name = __('Calibration acoustique', __FILE__);
+			$cmds[] = array('room_eq_on', $name . ' ' . __('activé', __FILE__), 'other', '', 'room_eq', 'room_eq', 'on');
+			$cmds[] = array('room_eq_off', $name . ' ' . __('désactivé', __FILE__), 'other', '', 'room_eq', 'room_eq', 'off');
+			foreach (self::presetSettingNames() as $key => $names) {
+				$cmds[] = array($key . '_set', $names[1], 'select', '', $key, $key, '#select#');
 			}
 		}
 		return $cmds;
@@ -116,6 +162,11 @@ class octavio extends eqLogic {
 			$info = $this->apiGet('/info');
 			$this->setConfiguration('model', $info['model']);
 			$this->setConfiguration('presets', isset($info['presets']) ? $info['presets'] : array());
+			$keys = array();
+			foreach (isset($info['keys']) ? $info['keys'] : array() as $k) {
+				$keys[] = $k['key'];
+			}
+			$this->setConfiguration('keys', $keys);
 		} catch (Exception $e) {
 			log::add(__CLASS__, 'warning', $this->getHumanName() . ' : ' . $e->getMessage());
 		}
@@ -125,62 +176,14 @@ class octavio extends eqLogic {
 		$bridge = $this->getConfiguration('model', 'bridge') == 'bridge';
 		$infoIds = array();
 		foreach (self::infoCommands($bridge) as $order => $c) {
-			list($logicalId, $name, $subType, $generic, $unit) = $c;
-			$cmd = $this->getCmd(null, $logicalId);
-			if (!is_object($cmd)) {
-				$cmd = new octavioCmd();
-				$cmd->setLogicalId($logicalId);
-				$cmd->setName($name);
-				$cmd->setOrder($order);
-				$cmd->setIsVisible(in_array($logicalId, array('power', 'volume', 'source', 'preset', 'media_title')) ? 1 : 0);
+			if ($this->hasKey(self::apiKey($c[0]))) {
+				$infoIds[$c[0]] = $this->saveInfoCmd($c, $order);
 			}
-			$cmd->setEqLogic_id($this->getId());
-			$cmd->setType('info');
-			$cmd->setSubType($subType);
-			if ($generic != '') {
-				$cmd->setGeneric_type($generic);
-			}
-			if ($unit != '') {
-				$cmd->setUnite($unit);
-			}
-			if ($logicalId == 'volume') {
-				$cmd->setConfiguration('minValue', 0);
-				$cmd->setConfiguration('maxValue', 100);
-			}
-			$cmd->save();
-			$infoIds[$logicalId] = $cmd->getId();
 		}
 		foreach (self::actionCommands($bridge) as $order => $c) {
-			list($logicalId, $name, $subType, $generic, $linked, $key, $value) = $c;
-			$cmd = $this->getCmd(null, $logicalId);
-			if (!is_object($cmd)) {
-				$cmd = new octavioCmd();
-				$cmd->setLogicalId($logicalId);
-				$cmd->setName($name);
-				$cmd->setOrder(100 + $order);
+			if ($this->hasKey($c[5])) {
+				$this->saveActionCmd($c, 100 + $order, $infoIds);
 			}
-			$cmd->setEqLogic_id($this->getId());
-			$cmd->setType('action');
-			$cmd->setSubType($subType);
-			$cmd->setConfiguration('key', $key);
-			$cmd->setConfiguration('value', $value);
-			if ($generic != '') {
-				$cmd->setGeneric_type($generic);
-			}
-			if ($linked != '' && isset($infoIds[$linked])) {
-				$cmd->setValue($infoIds[$linked]);
-			}
-			if ($logicalId == 'volume_set') {
-				$cmd->setConfiguration('minValue', 0);
-				$cmd->setConfiguration('maxValue', 100);
-			}
-			if ($logicalId == 'source_set') {
-				$cmd->setConfiguration('listValue', $this->sourceList());
-			}
-			if ($logicalId == 'preset_set') {
-				$cmd->setConfiguration('listValue', $this->presetList());
-			}
-			$cmd->save();
 		}
 		$refresh = $this->getCmd(null, 'refresh');
 		if (!is_object($refresh)) {
@@ -196,6 +199,81 @@ class octavio extends eqLogic {
 		if ($this->getIsEnable()) {
 			$this->refreshState();
 		}
+	}
+
+	/** Keys listed by the product at the last save (all of them if unknown). */
+	private function hasKey($key) {
+		$keys = $this->getConfiguration('keys', array());
+		return !is_array($keys) || count($keys) == 0 || in_array($key, $keys);
+	}
+
+	/** [logicalId, name, subType, generic type, unit]; returns the command id. */
+	private function saveInfoCmd($c, $order) {
+		list($logicalId, $name, $subType, $generic, $unit) = $c;
+		$cmd = $this->getCmd(null, $logicalId);
+		if (!is_object($cmd)) {
+			$cmd = new octavioCmd();
+			$cmd->setLogicalId($logicalId);
+			$cmd->setName($name);
+			$cmd->setOrder($order);
+			$cmd->setIsVisible(in_array($logicalId, array('power', 'volume', 'source', 'preset', 'media_title')) ? 1 : 0);
+		}
+		$cmd->setEqLogic_id($this->getId());
+		$cmd->setType('info');
+		$cmd->setSubType($subType);
+		if ($generic != '') {
+			$cmd->setGeneric_type($generic);
+		}
+		if ($unit != '') {
+			$cmd->setUnite($unit);
+		}
+		if (in_array($logicalId, array('volume', 'max_volume', 'power_on_volume'))) {
+			$cmd->setConfiguration('minValue', 0);
+			$cmd->setConfiguration('maxValue', 100);
+		}
+		$cmd->save();
+		return $cmd->getId();
+	}
+
+	/** [logicalId, name, subType, generic type, linked info, key, value] */
+	private function saveActionCmd($c, $order, $infoIds) {
+		list($logicalId, $name, $subType, $generic, $linked, $key, $value) = $c;
+		$cmd = $this->getCmd(null, $logicalId);
+		if (!is_object($cmd)) {
+			$cmd = new octavioCmd();
+			$cmd->setLogicalId($logicalId);
+			$cmd->setName($name);
+			$cmd->setOrder($order);
+		}
+		$cmd->setEqLogic_id($this->getId());
+		$cmd->setType('action');
+		$cmd->setSubType($subType);
+		$cmd->setConfiguration('key', $key);
+		$cmd->setConfiguration('value', $value);
+		if ($generic != '') {
+			$cmd->setGeneric_type($generic);
+		}
+		if ($linked != '' && isset($infoIds[$linked])) {
+			$cmd->setValue($infoIds[$linked]);
+		}
+		if ($subType == 'slider') {
+			$cmd->setConfiguration('minValue', 0);
+			$cmd->setConfiguration('maxValue', 100);
+		}
+		if ($subType == 'select') {
+			$cmd->setConfiguration('listValue', $this->listFor($key));
+		}
+		$cmd->save();
+	}
+
+	/**
+	 * The spatial algorithm commands appear once the product reports THX
+	 * available, and then stay.
+	 */
+	private function addAlgorithmCommands() {
+		$infoId = $this->saveInfoCmd(array('spatial_algorithm', __('Algorithme spatial', __FILE__), 'string', '', ''), 99);
+		$this->saveActionCmd(array('spatial_algorithm_set', __('Choisir l\'algorithme spatial', __FILE__), 'select', '', 'spatial_algorithm', 'spatial_algorithm', '#select#'), 199, array('spatial_algorithm' => $infoId));
+		$this->refreshWidget();
 	}
 
 	/** Preset id => name set in the Octavio app ("Preset N" when empty), unique. */
@@ -231,6 +309,20 @@ class octavio extends eqLogic {
 		return self::selectList($this->presetNames());
 	}
 
+	/** Select list of an action key. */
+	public function listFor($key) {
+		if ($key == 'source') {
+			return $this->sourceList();
+		}
+		if ($key == 'spatial_algorithm') {
+			return self::selectList(self::algorithmNames());
+		}
+		if ($key == 'preset') {
+			return $this->presetList();
+		}
+		return self::selectList(array('none' => __('Aucun', __FILE__)) + $this->presetNames());
+	}
+
 	private static function selectList($names) {
 		$list = array();
 		foreach ($names as $name) {
@@ -245,6 +337,10 @@ class octavio extends eqLogic {
 			$id = array_search($value, self::sourceNames(), true);
 		} elseif ($key == 'preset') {
 			$id = array_search($value, $this->presetNames(), true);
+		} elseif ($key == 'spatial_algorithm') {
+			$id = array_search($value, self::algorithmNames(), true);
+		} elseif ($key == 'boot_preset' || strpos($key, 'auto_preset_') === 0) {
+			$id = array_search($value, array('none' => __('Aucun', __FILE__)) + $this->presetNames(), true);
 		} else {
 			$id = false;
 		}
@@ -265,6 +361,9 @@ class octavio extends eqLogic {
 			return false;
 		}
 		$this->setStatus('octavioOnline', 1);
+		if (isset($state['thx_available']) && $state['thx_available'] == 'yes' && !is_object($this->getCmd('info', 'spatial_algorithm'))) {
+			$this->addAlgorithmCommands();
+		}
 		foreach ($state as $key => $value) {
 			if ($value === null) {
 				continue;
@@ -277,7 +376,32 @@ class octavio extends eqLogic {
 				case 'night':
 				case 'loudness':
 				case 'spatial':
+				case 'room_eq':
 					$value = $value == 'on' ? 1 : 0;
+					break;
+				case 'power_on_volume':
+					// "last", "limit" (range set in the Octavio app) or a fixed volume
+					$this->checkAndUpdateCmd('power_on_volume_last', $value === 'last' ? 1 : 0);
+					if (!is_numeric($value)) {
+						continue 2;
+					}
+					break;
+				case 'input_format':
+					$names = array('none' => __('Aucun signal', __FILE__), 'pcm' => 'PCM', 'ac3' => __('AC-3 multicanal', __FILE__), 'ac3_stereo' => __('AC-3 stéréo', __FILE__));
+					$value = isset($names[$value]) ? $names[$value] : $value;
+					break;
+				case 'spatial_algorithm':
+					$names = self::algorithmNames();
+					$value = isset($names[$value]) ? $names[$value] : $value;
+					break;
+				case 'boot_preset':
+				case 'auto_preset_spdif':
+				case 'auto_preset_aux1':
+				case 'auto_preset_aux2':
+				case 'auto_preset_usbc':
+				case 'auto_preset_stream':
+					$names = array('none' => __('Aucun', __FILE__)) + $this->presetNames();
+					$value = isset($names[$value]) ? $names[$value] : $value;
 					break;
 				case 'source':
 					$names = self::sourceNames();
@@ -329,12 +453,14 @@ class octavio extends eqLogic {
 			}
 			$eq->setConfiguration('presets', $presets);
 			$eq->save(true);
-			$cmd = $eq->getCmd('action', 'preset_set');
-			if (is_object($cmd)) {
-				$cmd->setConfiguration('listValue', $eq->presetList());
-				$cmd->save();
+			foreach (array_merge(array('preset'), array_keys(self::presetSettingNames())) as $key) {
+				$cmd = $eq->getCmd('action', $key . '_set');
+				if (is_object($cmd)) {
+					$cmd->setConfiguration('listValue', $eq->listFor($key));
+					$cmd->save();
+				}
 			}
-			// the "Preset" info takes the new name at the next state read
+			// the preset infos take the new names at the next state read
 		}
 	}
 
@@ -388,6 +514,10 @@ class octavioCmd extends cmd {
 			$value = (string) round($_options['slider']);
 		} elseif ($value == '#select#') {
 			$value = $eq->apiValue($key, $_options['select']);
+		} elseif ($value == '#volume#') {
+			$volume = $eq->getCmd('info', 'volume');
+			$volume = is_object($volume) ? $volume->execCmd() : '';
+			$value = is_numeric($volume) ? (string) round($volume) : '30';
 		}
 		if ($key == '' || $value === '' || $value === null) {
 			return;

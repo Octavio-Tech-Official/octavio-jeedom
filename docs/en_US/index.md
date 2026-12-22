@@ -17,8 +17,15 @@ cloud.
 
 - Both products: power/standby, volume (set, +, -), mute, play, pause, next,
   previous, title, artist, album, product status.
+- Both products, settings: maximum volume, volume on startup ("Keep previous
+  volume" or a fixed volume).
 - Bridge: input, preset (with the names given in the Octavio app), night
-  mode, loudness, spatial mode.
+  mode, loudness, spatial mode, room calibration, optical input format,
+  preset at startup and preset per input (a preset can be tied to one input
+  only).
+- Bridge with THX: spatial algorithm (StereoToSpatial by IRCAM or THX
+  Spatial Audio). The commands appear by themselves as soon as THX is
+  turned on on the product.
 
 The Input info shows the name of the input (Optical, RCA 1, RCA 2, USB-C,
 Streaming). The Preset info shows the name of the preset, or "Modified
